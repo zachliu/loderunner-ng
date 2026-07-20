@@ -23,6 +23,12 @@
 #include "path.h"
 #include "texture.h"
 
+// Luminance at or above which a pixel counts as "lit" and is snapped to full
+// beam brightness in monochrome modes. Grain gaps are baked in at ~18% of the
+// source brightness, landing well below this; genuine fill/line pixels (blue
+// terrain luma 127, white sprites luma 254) land above it.
+#define GRAIN_LIT_CUTOFF 80
+
 static SDL_Texture *textures[TEXTURE_SIZE] = {NULL};
 // Original, untinted RGBA pixels for each persistent texture. Kept so the
 // color mode can be re-applied at runtime without reloading files.
@@ -58,6 +64,14 @@ static void apply_color_mode(SDL_Surface *dst, SDL_Surface *src,
         if (mode != COLOR_ORIGINAL) {
             // Rec.601 luma with integer weights summing to 256.
             Uint32 lum = (77 * r + 150 * g + 29 * b) >> 8;
+            // A monochrome CRT lights any drawn pixel at full beam intensity
+            // regardless of the source's original hue. Snap lit pixels to full
+            // brightness so blue terrain and white sprites read equally bright;
+            // the darker gaps baked in by the phosphor-dot grain fall below the
+            // cutoff and stay dim.
+            if (lum >= GRAIN_LIT_CUTOFF) {
+                lum = 255;
+            }
             r = tint[mode][0] * lum / 255;
             g = tint[mode][1] * lum / 255;
             b = tint[mode][2] * lum / 255;

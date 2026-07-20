@@ -45,7 +45,8 @@
 static void usage(void)
 {
     fprintf(stderr,
-        "usage: %s [-fm] [-c mode] [-l level] [-V volume]\n", PROG_NAME);
+        "usage: %s [-fm] [-c mode] [-l level] [-s scale] [-V volume]\n",
+        PROG_NAME);
 }
 
 static void error(char *fmt, ...)
@@ -134,8 +135,9 @@ int main(int argc, char **argv)
     int volume = 100;
     Uint32 wflags = 0;
     enum color_mode color = COLOR_ORIGINAL;
+    double scale = 1.0;
 
-    while ((ch = getopt(argc, argv, "c:fl:mV:")) != -1) {
+    while ((ch = getopt(argc, argv, "c:fl:ms:V:")) != -1) {
         switch (ch) {
         case 'c':
             if (strcmp(optarg, "original") == 0) {
@@ -162,6 +164,14 @@ int main(int argc, char **argv)
             break;
         case 'm':
             volume = 0;
+            break;
+        case 's':
+            errno = 0;
+            scale = strtod(optarg, NULL);
+            if (errno != 0 || scale < 0.1 || scale > 10.0) {
+                error("invalid scale: %s", optarg);
+                return EXIT_FAILURE;
+            }
             break;
         case 'V':
             errno = 0;
@@ -198,7 +208,7 @@ int main(int argc, char **argv)
 
     SDL_Window *window = SDL_CreateWindow("Lode Runner",
         SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
-        SCREEN_WIDTH, SCREEN_HEIGHT, wflags);
+        (int) (SCREEN_WIDTH * scale), (int) (SCREEN_HEIGHT * scale), wflags);
     if (window == NULL) {
         die("failed to create SDL window: %s", SDL_GetError());
     }
@@ -210,8 +220,11 @@ int main(int argc, char **argv)
         die("failed to initialize SDL renderer: %s", SDL_GetError());
     }
 
-    if (SDL_RenderSetScale(renderer, 1, 1) != 0) {
-        die("failed to scale renderer: %s", SDL_GetError());
+    // Render into a fixed logical resolution; SDL scales it to the window and
+    // preserves aspect ratio (letterboxing when needed), so the game's drawing
+    // code stays in raw pixel coordinates regardless of window size.
+    if (SDL_RenderSetLogicalSize(renderer, SCREEN_WIDTH, SCREEN_HEIGHT) != 0) {
+        die("failed to set renderer logical size: %s", SDL_GetError());
     }
     if (SDL_SetRenderDrawColor(renderer, 0x00, 0x00, 0x00, 255) != 0) {
         die("failed to set renderer color: %s", SDL_GetError());
